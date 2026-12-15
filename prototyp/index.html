@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taška na rebrík – vizualizér potlače</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Schibsted+Grotesk:wght@400;600;800&family=Anton&family=Bebas+Neue&family=Montserrat:wght@500;800&family=Oswald:wght@500;700&family=Pacifico&family=Playfair+Display:wght@700&family=Roboto+Slab:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: pokojný prémiový konfigurátor v duchu Apple – veľa vzduchu, jemné tiene, žiadny šum
+   IDEA: produktová stránka s „Build your own“: produkt na čistom bielom pódiu, voľby v bočnom paneli
+   PICTURE: fotorealistický mockup tašky cez celú výšku ľavej časti
+   COLOUR and TYPE: biela + #f5f5f7, grafit #1d1d1f, jediný akcent modrá #0071e3; SF Pro / Inter
+   LAYOUT: náhľad vľavo (sticky, 100 % výšky) | panel nastavení vpravo 440 px; pod 900 px pod sebou */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f5f5f7,#000);--stage:light-dark(#ffffff,#0b0b0c);--card:light-dark(#ffffff,#1c1c1e);
+ --ink:light-dark(#1d1d1f,#f5f5f7);--sec:light-dark(#6e6e73,#98989d);--sep:light-dark(rgba(0,0,0,.08),rgba(255,255,255,.1));
+ --fill:light-dark(rgba(118,118,128,.12),rgba(118,118,128,.24));--blue:light-dark(#0071e3,#0a84ff);--red:light-dark(#e30000,#ff453a);
+ --sh:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.05);--r:18px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;overflow-x:clip}
+button,input,select{font:inherit;color:inherit;letter-spacing:inherit}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:100dvh}
+/* ---- pódium ---- */
+.stage{background:var(--stage);display:flex;flex-direction:column;min-height:0;position:relative}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:28px 40px 0}
+.top h1{font-size:clamp(26px,2.6vw,40px);line-height:1.05;letter-spacing:-.025em;margin:0;font-weight:700}
+.top p{margin:6px 0 0;color:var(--sec);font-size:17px}
+.badge{font-size:12px;font-weight:600;color:var(--sec);background:var(--fill);padding:5px 10px;border-radius:99px;white-space:nowrap}
+.view{flex:1;min-height:0;position:relative}
+.frame{position:absolute;inset:8px 40px 4px;overflow:hidden;border-radius:22px;background:#fff}
+#gl{display:block;position:absolute;cursor:pointer}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--sec)}
+.hint{text-align:center;color:var(--sec);font-size:13px;padding:0 20px 22px}
+/* ---- panel ---- */
+.side{background:var(--bg);border-left:1px solid var(--sep);display:flex;flex-direction:column;min-height:0}
+.scroll{overflow-y:auto;flex:1;padding:28px 24px 24px}
+.sec{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:0 0 12px}
+.sec+.lead{margin:-6px 0 14px;color:var(--sec);font-size:14px}
+.block{margin-bottom:32px}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh)}
+.pad{padding:16px}
+.note{font-size:13px;color:var(--sec);margin:10px 4px 0;line-height:1.4}
+.warn{font-size:13px;color:var(--red);margin:8px 2px 0}
+/* farebné pole */
+.prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.prod{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:8px 8px 12px;border:0;border-radius:16px;background:var(--card);box-shadow:var(--sh);cursor:pointer;text-align:left}
+.prod img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#fff;border-radius:10px;display:block}
+.prod b{font-size:15px;font-weight:600;padding:0 4px}
+.prod[aria-selected=true]{box-shadow:0 0 0 2px var(--blue),var(--sh)}
+.mats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mat{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px;border:0;border-radius:12px;background:var(--fill);cursor:pointer;text-align:left}
+.mat .tx{width:40px;height:40px;border-radius:8px;flex:none;background-color:#eee;background-size:48px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
+.mat b{display:block;font-size:14px;font-weight:600;line-height:1.2}.mat small{display:block;font-size:12px;color:var(--sec);line-height:1.2}
+.mat[aria-pressed=true]{background:light-dark(#fff,#3a3a3c);box-shadow:0 0 0 2px var(--blue)}
+#zoneTabs[hidden]+.ed{margin-top:0}
+.maintabs{margin-top:14px}
+.info-hero{font-size:19px;line-height:1.35;font-weight:600;letter-spacing:-.015em;margin:0 0 10px}
+.info p{margin:0 0 12px;color:var(--ink)}
+.feat{list-style:none;margin:0;padding:0}
+.feat li{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--sep);font-size:15px}
+.feat li:first-child{border-top:0}
+.feat li::before{content:"";flex:none;width:18px;height:18px;margin-top:2px;border-radius:50%;background:var(--blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.5l2.5 2.5L13 6.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px no-repeat}
+.specs{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.spec{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--sep);font-size:14px}
+.spec:first-child{border-top:0}.spec dt{color:var(--sec)}.spec dd{margin:0;font-variant-numeric:tabular-nums}
+.mat-card{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--sep)}.mat-card:first-child{border-top:0}
+.mat-card .tx{width:44px;height:44px;border-radius:10px;flex:none;background-size:56px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
+.mat-card b{display:block;font-size:15px}.mat-card span{font-size:13px;color:var(--sec)}
+.gal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.gal button{padding:0;border:0;border-radius:14px;overflow:hidden;background:#f5f5f7;cursor:zoom-in;box-shadow:var(--sh);text-align:left}
+.gal button:first-child{grid-column:1/-1}
+.gal img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.gal button:first-child img{aspect-ratio:16/10}
+.gal span{display:block;padding:8px 10px 10px;font-size:13px;color:var(--ink);background:var(--card)}
+.ptable{width:100%;border-collapse:collapse;font-size:15px}
+.ptable th{font-size:12px;font-weight:600;color:var(--sec);text-align:left;padding:0 0 8px}
+.ptable th:last-child,.ptable td:last-child{text-align:right}
+.ptable td{padding:11px 0;border-top:1px solid var(--sep);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ptable tr.on td{color:var(--blue);font-weight:600}
+.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:4px}
+.calc label{display:block;font-size:13px;color:var(--sec);margin-bottom:6px}
+.calc input{width:100%;min-height:44px;border:0;border-radius:10px;background:var(--fill);padding:0 12px;font-size:17px;font-variant-numeric:tabular-nums}
+.res{display:flex;flex-direction:column;justify-content:flex-end}
+.res b{font-size:28px;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.res small{color:var(--sec);font-size:13px}
+.lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.86);display:flex;align-items:center;justify-content:center;padding:24px}
+.lb figure{margin:0;max-width:min(1100px,100%);max-height:100%;display:flex;flex-direction:column;align-items:center;gap:12px}
+.lb img{max-width:100%;max-height:calc(100dvh - 120px);border-radius:12px;background:#f5f5f7}
+.lb figcaption{color:#f5f5f7;font-size:15px;text-align:center}
+.lb-x,.lb-n{position:absolute;border:0;background:rgba(255,255,255,.14);color:#fff;width:44px;height:44px;border-radius:50%;font-size:22px;cursor:pointer;backdrop-filter:blur(10px)}
+.lb-x{top:16px;right:16px;font-size:17px}.lb-prev{left:16px}.lb-next{right:16px}
+.tr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.viewseg{min-width:220px}.viewseg button{min-height:32px;padding:0 14px}
+.ed .guides{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.guides .fin{fill:none;stroke:rgba(215,38,30,.8);stroke-width:1.5;stroke-dasharray:5 4}
+.guides .seam{stroke:rgba(255,255,255,.9);stroke-width:1.2;stroke-dasharray:4 4}
+.guides .seam2{stroke:rgba(0,0,0,.35);stroke-width:1.2;stroke-dasharray:4 4}
+.guides .safeline{fill:none;stroke:rgba(0,113,227,.6);stroke-width:1;stroke-dasharray:4 4}
+.guides .vis{fill:rgba(246,210,0,.14);stroke:rgba(246,210,0,.95);stroke-width:2}
+.guides text{font:600 11px -apple-system,BlinkMacSystemFont,Inter,sans-serif;fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.55);stroke-width:3px}
+.guide-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12.5px;color:var(--sec)}
+.guide-legend i{display:inline-block;width:18px;height:0;border-top:2px dashed;vertical-align:middle;margin-right:6px}
+.guide-legend .y{border:2px solid #f6d200;height:10px;width:14px;background:rgba(246,210,0,.2)}
+.tgt{margin-bottom:14px}.tgt button{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:62px;padding:8px 4px;font-size:13px;line-height:1.15}
+.tgt .dot{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+.tgt .tl{white-space:normal;text-align:center}
+.pk-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pk-name{font-size:15px;font-weight:600;color:var(--ink);text-transform:capitalize;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pk-name b{color:var(--ink);font-weight:600}
+.pk-head .seg{flex:none;width:190px}.pk-head .seg button{min-height:30px;font-size:13px}
+.cf-h{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:10px 16px;background:none;border:0;cursor:pointer;text-align:left}
+.cf-l{font-weight:600;font-size:15px;flex:1}
+.cf-v{color:var(--sec);font-size:14px}
+.chip{width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);flex:none}
+.chev{width:12px;height:12px;flex:none;color:var(--sec);transition:transform .25s}
+.cf[data-open] .chev{transform:rotate(90deg)}
+.cf-b{padding:2px 16px 16px}
+.cf:not([data-open]) .cf-b{display:none}
+.grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;margin-top:14px}
+.grid button{aspect-ratio:1;border-radius:50%;border:0;padding:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);transition:transform .15s}
+.grid button:hover{transform:scale(1.08)}
+.grid button[aria-pressed=true]{box-shadow:inset 0 0 0 1px rgba(0,0,0,.12),0 0 0 2px var(--card),0 0 0 4px var(--blue)}
+.mixer{margin-top:14px}
+.sv{position:relative;border-radius:12px;overflow:hidden;touch-action:none;cursor:crosshair}
+.sv canvas{display:block;width:100%;height:150px}
+.knob{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25),0 2px 6px rgba(0,0,0,.3);pointer-events:none}
+.hue{-webkit-appearance:none;appearance:none;width:100%;height:14px;border-radius:99px;margin:16px 0 4px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);outline-offset:4px}
+.hue::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.15),0 2px 6px rgba(0,0,0,.25);cursor:pointer}
+.hue::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:0;box-shadow:0 0 0 1px rgba(0,0,0,.15),0 2px 6px rgba(0,0,0,.25)}
+.mx-row{display:flex;align-items:center;gap:10px;margin-top:12px}
+.mx-row .prev{width:40px;height:40px;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);flex:none}
+.field{display:flex;align-items:center;gap:8px;background:var(--fill);border-radius:10px;padding:0 12px;min-height:40px;flex:1}
+.field span{color:var(--sec);font-size:13px;font-weight:600}
+.field input{border:0;background:none;outline:0;width:100%;font-size:16px;font-variant-numeric:tabular-nums;text-transform:uppercase}
+/* segmentový prepínač */
+.seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--fill);border-radius:10px;padding:2px}
+.seg button{position:relative;z-index:1;border:0;background:none;min-height:34px;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;color:var(--ink)}
+.seg button[aria-selected=true]{background:light-dark(#fff,#636366);box-shadow:0 1px 3px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04);font-weight:600}
+.seg.lg button{min-height:40px}
+/* editor */
+.ed{position:relative;border-radius:12px;overflow:hidden;background:var(--fill);margin-top:14px;box-shadow:inset 0 0 0 1px var(--sep);transition:background .2s}
+.ed .safe{position:absolute;pointer-events:none;border:1px dashed rgba(0,113,227,.55);border-radius:4px}
+.toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.icons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.tb{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;height:44px;padding:0 12px;border-radius:12px;border:0;background:var(--fill);cursor:pointer;font-size:14px;font-weight:500}
+.tb svg{width:19px;height:19px}
+.tb.ic{flex-direction:column;gap:4px;height:auto;min-height:58px;padding:8px 4px;width:auto;font-size:11.5px;font-weight:500}.tb.ic span{line-height:1.1;white-space:nowrap}
+.tb:hover:not(:disabled){background:light-dark(rgba(118,118,128,.2),rgba(118,118,128,.34))}
+.tb:disabled{opacity:.35;cursor:default}
+.tb.danger{color:var(--red)}
+.tb input{display:none}
+.spacer{flex:1}
+.props{display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--sep)}
+.props.on{display:block}
+.prow{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;align-items:center;margin:10px 0}
+.prow>label{font-size:14px;color:var(--sec)}
+.prow input[type=text],.prow select{width:100%;min-height:40px;border:0;border-radius:10px;background:var(--fill);padding:0 12px;font-size:16px}
+#textColor{margin-top:6px}
+input[type=range].op{width:100%;accent-color:var(--blue)}
+/* akcie */
+.actions{padding:16px 24px 20px;border-top:1px solid var(--sep);background:light-dark(rgba(245,245,247,.82),rgba(0,0,0,.72));backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px)}
+.btns{display:grid;grid-template-columns:1fr 1.3fr;gap:10px}
+.btn{min-height:48px;border-radius:99px;border:0;font-size:16px;font-weight:600;cursor:pointer;white-space:nowrap;padding:0 14px}@media(max-width:420px){.btn{font-size:15px}.btns{grid-template-columns:1fr 1fr}}
+.btn.primary{background:var(--blue);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{background:var(--fill)}
+.msg{min-height:18px;font-size:13px;color:var(--sec);text-align:center;margin-top:8px}
+button:focus-visible,select:focus-visible,input:focus-visible,.tb:focus-within{outline:3px solid color-mix(in srgb,var(--blue) 45%,transparent);outline-offset:2px}
+@media(max-width:900px){
+ .prods{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.prod{flex-direction:row;align-items:center;padding:6px;gap:8px}.prod img{width:56px;aspect-ratio:1;flex:none}.prod b{font-size:14px;padding:0}
+ /* mobil: produkt vždy hore na obrazovke, nastavenia sa posúvajú pod ním */
+ html,body{overflow:hidden;overscroll-behavior:none}.app{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+ .stage{flex:none;height:42dvh;min-height:220px}
+ .top{padding:12px 16px 0}.top h1{font-size:19px}.top p,.badge,.hint{display:none}
+ .view{flex:1}.frame{inset:4px 12px 6px;border-radius:14px}
+ .side{flex:1;min-height:0;border:0;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.08);position:relative;z-index:1}
+ .scroll{padding:18px 14px 16px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.block{margin-bottom:22px}.sec{font-size:18px;margin-bottom:8px}.sec+.lead{font-size:13px;margin:-4px 0 10px}
+ .cf-h{min-height:50px}.grid{gap:8px;margin-top:10px}.sv canvas{height:120px}
+ .actions{padding:10px 14px calc(10px + env(safe-area-inset-bottom))}.btn{min-height:44px}.msg{display:none}.msg:not(:empty){display:block}
+}
+/* telefón na šírku: vedľa seba */
+@media(max-width:900px) and (orientation:landscape) and (max-height:560px){
+ .app{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,46%);height:100dvh}
+ .stage{height:auto}.side{border-radius:0;box-shadow:none;border-left:1px solid var(--sep)}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="stage">
+    <header class="top">
+      <div><h1 id="pTitle">Vizualizér</h1><p>Navrhni si vlastnú potlač</p></div>
+      <div class="tr"><div class="seg viewseg" role="tablist" id="viewSeg" hidden></div><span class="badge">Sublimačná plnofarebná tlač</span></div>
+    </header>
+    <div class="view"><div class="frame"><canvas id="gl" width="1122" height="1402" aria-label="Náhľad tašky"></canvas><div class="loading" id="loading">Načítavam…</div></div></div>
+    <div class="hint">Klikni na produkt a vyber plochu potlače</div>
+  </main>
+  <aside class="side">
+    <div class="scroll">
+      <div class="block">
+        <h2 class="sec">Produkt</h2>
+        <div class="prods" id="prods" role="tablist"></div>
+        <div class="seg lg maintabs" role="tablist" id="mainTabs">
+          <button role="tab" data-t="design" aria-selected="true">Navrhnúť</button>
+          <button role="tab" data-t="info" aria-selected="false">O produkte</button>
+          <button role="tab" data-t="gallery" aria-selected="false">Galéria</button>
+          <button role="tab" data-t="price" aria-selected="false">Cenník</button>
+        </div>
+      </div>
+      <div class="pane" id="pane-info" hidden></div>
+      <div class="pane" id="pane-gallery" hidden></div>
+      <div class="pane" id="pane-price" hidden></div>
+      <div class="pane" id="pane-design">
+      <div class="block" id="optBlock" hidden>
+        <h2 class="sec">Prevedenie</h2>
+        <div class="card pad"><div class="seg lg" role="tablist" id="loopSeg">
+          <button role="tab" data-v="with" aria-selected="true">S uškom</button>
+          <button role="tab" data-v="without" aria-selected="false">Bez uška</button>
+        </div></div>
+      </div>
+      <div class="block" id="matBlock" hidden>
+        <h2 class="sec">Materiál</h2>
+        <p class="lead">Typ látky prednej plochy.</p>
+        <div class="card pad"><div class="mats" id="mats"></div>
+        <p class="note">Štruktúry Polyester mat, Canvas a Oxford sú zatiaľ ukážkové. Po dodaní makrofotiek látok sa nahradia skutočnými.</p></div>
+      </div>
+      <div class="block">
+        <h2 class="sec">Farby</h2>
+        <p class="lead" id="colorsLead"></p>
+        <div class="card pad" id="colors"></div>
+      </div>
+      <div class="block">
+        <h2 class="sec">Potlač</h2>
+        <p class="lead">Biela sa netlačí – biele miesta ostanú ako biela látka.</p>
+        <div class="card pad">
+          <div class="seg lg" role="tablist" id="zoneTabs"></div>
+          <div class="ed" id="edWrap"><div class="safe" id="safe"></div><svg class="guides" id="guides" aria-hidden="true"></svg></div>
+          <div class="toolbar">
+            <button class="tb" id="addText"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>Text</button>
+            <label class="tb" title="Nahrať fotku alebo logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Obrázok<input type="file" id="addImg" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>
+            </div><div class="icons">
+            <button class="tb ic" id="center" title="Na stred" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg><span>Na stred</span></button>
+            <button class="tb ic" id="fit" title="Prispôsobiť" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg><span>Prispôsobiť</span></button>
+            <button class="tb ic" id="fill" title="Vyplniť" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Vyplniť</span></button>
+            <button class="tb ic" id="dup" title="Duplikovať" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Duplikovať</span></button>
+            <button class="tb ic" id="up" title="Dopredu" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-8 4 8 4 8-4z"/><path d="M8 15l4 4 4-4M12 11v8"/></svg><span>Dopredu</span></button>
+            <button class="tb ic" id="down" title="Dozadu" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 13-8 4 8 4 8-4z"/><path d="M8 7l4-4 4 4M12 3v10"/></svg><span>Dozadu</span></button>
+            <button class="tb ic danger" id="del" title="Zmazať" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><span>Zmazať</span></button>
+          </div>
+          <div class="props" id="tProps">
+            <div class="prow"><label for="tText">Text</label><input type="text" id="tText"></div>
+            <div class="prow"><label for="tFont">Písmo</label><select id="tFont"></select></div>
+            <div id="textColor"></div>
+          </div>
+          <div class="props" id="oProps">
+            <div class="prow"><label for="oOp">Krytie</label><input type="range" class="op" id="oOp" min="0.1" max="1" step="0.05"></div>
+          </div>
+          <div class="guide-legend" id="legend" hidden></div>
+          <div id="dpi"></div>
+        </div>
+        <p class="note" id="dims"></p>
+      </div>
+      </div>
+    </div>
+    <footer class="actions">
+      <div class="btns">
+        <button class="btn ghost" id="expPrint">Tlačové podklady</button>
+        <button class="btn primary" id="expMock">Stiahnuť náhľad</button>
+      </div>
+      <div class="msg" id="msg" aria-live="polite"></div>
+    </footer>
+  </aside>
+</div>
+<div class="lb" id="lb" hidden role="dialog" aria-modal="true" aria-label="Galéria">
+  <button class="lb-x" id="lbX" aria-label="Zavrieť">✕</button>
+  <button class="lb-n lb-prev" id="lbP" aria-label="Predchádzajúca">‹</button>
+  <figure><img id="lbImg" alt=""><figcaption id="lbCap"></figcaption></figure>
+  <button class="lb-n lb-next" id="lbN" aria-label="Ďalšia">›</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/fabric@5.3.0/dist/fabric.min.js"></script>
+<script>
+{
+// ===== Katalóg produktov (nový produkt = nový záznam + priečinok s podkladmi z PSD) =====
+const PRODUCTS = {
+  taska: {
+    name: 'Taška na rebrík', dir: 'p/taska/', w: 1122, h: 1402, ref: 0.94,
+    crop: {x: 20, y: 240, w: 1082, h: 1060},
+    zones: [
+      {k: 'front', label: 'Predná strana', mm: [285, 220]},
+      {k: 'back',  label: 'Zadný vrch',    mm: [285, 60]},
+      {k: 'side',  label: 'Bok',           mm: [125, 220]}
+    ],
+    info: {
+      lead: 'Viacúčelová taška na rebrík s nastaviteľným popruhom.',
+      desc: 'Vyrobená z odolných materiálov na dlhodobé používanie. Vodotesná vnútorná vrstva zabraňuje úniku tekutín. Vonkajšia textilná vrstva je vhodná na plnofarebnú potlač vo vysokej kvalite.',
+      features: ['Nastaviteľný popruh na upevnenie na rebrík', 'Odolné materiály na dlhodobé používanie', 'Vodotesná vnútorná vrstva – nič nevytečie', 'Plnofarebná potlač vo vysokej kvalite'],
+      specs: [['Rozmery', '285 × 220 × 125 mm (dĺžka × šírka × výška)'], ['Balenie', 'kartón 600 × 400 × 550 mm · 50 ks · 230 g']],
+      materials: [['Vonkajšia strana', '100 % polyester (PES)', 'potlačiteľná textília'], ['Vnútorná vrstva', '100 % PVC', 'vodotesná']]
+    },
+    gallery: [['g/1.jpg', 'Taška na rebríku pri práci'], ['g/2.jpg', 'Plnofarebná potlač – realizácia GOEKKI']],
+    pricing: {
+      enabled: true,
+      tiers: [[1, 50, 7.90], [51, 100, 7.30], [101, 300, 6.90], [301, 500, 6.60], [501, 1000, 6.20], [1001, null, null]],
+      notes: ['Ceny sú bez DPH, vrátane vlastného dizajnu a dopravy do krajín EÚ (okrem odľahlých oblastí, Švajčiarska, Veľkej Británie a Nórska).'],
+      fee: {upTo: 25, amount: 25, label: 'poplatok za spracovanie grafiky pri objednávke do 25 ks'}
+    },
+    colors: [{k: 'fabric', label: 'Látka'}, {k: 'tape', label: 'Lemovacia páska'}, {k: 'strap', label: 'Popruh'}],
+    note: 'Pracky a vnútro tašky sú vždy čierne.',
+    defaults: {fabric: '#ffffff', tape: '#0f2a4a', strap: '#0f2a4a'},
+    materials: null,
+    sample: [
+      ['front', 'GOEKKI', {fontSize: 110, top: 220, fill: '#0f2a4a'}],
+      ['front', 'Handlová 2027', {fontSize: 34, fontWeight: 500, top: 310, fill: '#d7261e'}],
+      ['back', 'GOEKKI · GOEKKI', {fontSize: 46, fill: '#0f2a4a'}],
+      ['side', 'GOEKKI', {fontSize: 56, angle: -90, top: 310, fill: '#0f2a4a'}]
+    ]
+  },
+  traveler: {
+    name: 'Traveler', dir: 'p/traveler/', w: 1447, h: 1087, ref: 0.96,
+    views: {def: 'open', list: [['open', 'Rozložený'], ['fold', 'Zložený']],
+            crop: {open: {x: 20, y: 140, w: 1410, h: 790}, fold: {x: 70, y: 330, w: 1320, h: 400}}},
+    zones: [{k: 'front', label: 'Vrchná strana', mm: [390, 307], safe: false,
+      guides: (()=>{ const fx=25, fy=18.5, g=20/3, sm=[1,2,3].map(i=>fx+80*i+g*(i-0.5));
+        return [{t:'vis', x: sm[2]+g/2, y: fy, w: 80, h: 270, label: 'Dielec 4 – viditeľný po zložení'},
+                {t:'fin', x: fx, y: fy, w: 340, h: 270},
+                ...sm.map(x=>({t:'seam', x}))]; })()}],
+    colors: [{k: 'fabric', label: 'Látka'}],
+    note: 'Gumičky sú vždy čierne.',
+    defaults: {fabric: '#1e5bb8', tape: '#000000', strap: '#000000'},
+    materials: null,
+    info: {
+      lead: 'Skladací sedák zo štyroch dielcov – po zložení drží pokope gumičkami.',
+      desc: 'Potlač pokrýva celú vrchnú plochu vrátane línií zloženia. Po zložení je navrchu dielec 4, na zlomoch je vidieť ľavú časť dielca 4 a pravú časť dielca 1.',
+      features: ['Skladá sa do kompaktného balíčka', 'Plnofarebná potlač celej vrchnej plochy vrátane zlomov', 'Pri zložení drží pokope gumičkami'],
+      specs: [['Rozmery', '340 × 270 mm (rozložený)'], ['Dielce', '4 × 80 mm, línie zloženia so švom'], ['Tlačový prístrih', '390 × 307 mm']],
+      materials: []
+    },
+    gallery: [],
+    pricing: {enabled: false},
+    sample: [
+      ['front', 'GOEKKI', {fontSize: 104, left: 306, top: 260, fill: '#ffffff'}],
+      ['front', 'FAN TRAVELER', {fontSize: 34, left: 306, top: 360, fill: '#f6d200'}],
+      ['front', 'GOEKKI', {fontSize: 58, left: 650, top: 307, angle: 90, fill: '#f6d200'}]
+    ]
+  },
+  fan: {
+    name: 'FAN PLUS', dir: 'p/fan/', w: 1448, h: 1086, ref: 0.955,
+    crop: {x: 100, y: 140, w: 1120, h: 840},
+    zones: [{k: 'front', label: 'Predná strana', mm: [400, 300]}],
+    info: {
+      lead: 'Praktický a zároveň štýlový sedák do akéhokoľvek prostredia – od sedadla v aute až po exteriér.',
+      desc: 'Plnofarebná potlač vrchnej strany odolná voči vyblednutiu, vodotesná spodná strana. Na požiadanie aj skladacia verzia a tvary či rozmery na mieru.',
+      features: ['Hladké, zaoblené hrany', 'Odolná, vodoodpudivá vrchná látka', 'Vodotesná spodná strana', 'Univerzálne použitie – auto, loď, záhrada aj domácnosť', 'Jednoduchá údržba – ľahko sa čistí', 'Pútko na nosenie (voliteľné)', 'Vlastný branding – plnofarebná potlač odolná voči vyblednutiu', 'Skladacia verzia, tvary a rozmery na mieru na požiadanie'],
+      specs: [['Rozmery', '400 × 300 × 25 mm (rozložený)\n200 × 300 × 50 mm (zložený)'], ['Balenie', 'kartón 700 × 780 × 380 mm · 50 ks · 190 g']],
+      materials: [['Vrchná strana', '100 % polyester (PES)', 'vodoodpudivá, potlačiteľná'], ['Výplň', 'PU pena', ''], ['Spodná strana', '100 % PVC', 'vodotesná']]
+    },
+    gallery: [['g/1.jpg', 'Realizácia s logom SEDITA'], ['g/2.jpg', 'Skladacia verzia s plnoplošnou potlačou'], ['g/3.jpg', 'Tvary na mieru']],
+    pricing: {enabled: false},
+    colors: [{k: 'fabric', label: 'Látka'}, {k: 'tape', label: 'Lem'}, {k: 'strap', label: 'Usko'}],
+    loop: {def: 'with', without: {base: 'base_nu.jpg', mB: 'maskB_nu.png', lowT: 'aux_nu.png', bgT: 'bg_nu.jpg'}},
+    note: 'Lem sa mení na prednej aj zadnej strane naraz. Zadná PVC strana je vždy čierna.',
+    defaults: {fabric: '#ffffff', tape: '#0f2a4a', strap: '#d7261e'},
+    materials: [
+      {k: 'orig',      name: 'Polyester',   desc: 'štandard, 100 % PES'},
+      {k: 'polyester', name: 'Polyester mat', desc: 'jemne matný (ukážka)', tex: 'mat/polyester.png', tileMm: 30, str: 0.10},
+      {k: 'canvas',    name: 'Canvas',      desc: 'plátnová väzba',  tex: 'mat/canvas.png',    tileMm: 36, str: 0.22},
+      {k: 'oxford',    name: 'Oxford 600D', desc: 'košíková väzba',  tex: 'mat/oxford.png',    tileMm: 40, str: 0.18}
+    ],
+    sample: [
+      ['front', 'GOEKKI', {fontSize: 150, top: 300, fill: '#0f2a4a'}],
+      ['front', 'FAN PLUS 2027', {fontSize: 44, fontWeight: 500, top: 420, fill: '#d7261e'}]
+    ]
+  }
+};
+// FAN KVADR – identický s FAN PLUS, formát 350 x 350 mm (fotka upravená z FAN PLUS)
+PRODUCTS.fank = Object.assign({}, PRODUCTS.fan, {
+  name: 'FAN KVADR', dir: 'p/fank/', h: 1121,
+  crop: {x: 120, y: 140, w: 1060, h: 870},
+  zones: [{k: 'front', label: 'Predná strana', mm: [350, 350]}],
+  info: Object.assign({}, PRODUCTS.fan.info, {
+    lead: 'Štvorcová verzia sedáka FAN PLUS – praktický a štýlový sedák do akéhokoľvek prostredia.',
+    specs: [['Rozmery', '350 × 350 × 25 mm']]
+  }),
+  gallery: [],
+  sample: [
+    ['front', 'GOEKKI', {fontSize: 140, top: 320, fill: '#0f2a4a'}],
+    ['front', 'FAN KVADR 2027', {fontSize: 44, fontWeight: 500, top: 440, fill: '#d7261e'}]
+  ]
+});
+// FAN RATAN – lichobežník (vrch 248, základňa 380, ramená 420 mm), fotka odvodená z FAN PLUS
+PRODUCTS.fanr = Object.assign({}, PRODUCTS.fan, {
+  name: 'FAN RATAN', dir: 'p/fanr/', h: 1187,
+  crop: {x: 150, y: 140, w: 1060, h: 900},
+  zones: [{k: 'front', label: 'Predná strana', mm: [380, 415], safe: false,
+    guides: [{t: 'poly', pts: [[66, 0], [314, 0], [380, 414.8], [0, 414.8]]},
+             {t: 'poly', inset: true, pts: [[72.6, 8], [307.4, 8], [372, 406.8], [8, 406.8]]}],
+    legend: '<span><i style="border-color:#d7261e"></i>tvar sedáka (lichobežník)</span><span><i style="border-color:#0071e3"></i>bezpečná zóna</span>'}],
+  info: Object.assign({}, PRODUCTS.fan.info, {
+    lead: 'Sedák v tvare lichobežníka – rovnaké prevedenie ako FAN PLUS.',
+    specs: [['Tvar', 'lichobežník – vrch 248 mm, základňa 380 mm, ramená 420 mm'], ['Výška', '415 mm']]
+  }),
+  gallery: [],
+  sample: [
+    ['front', 'GOEKKI', {fontSize: 120, top: 430, fill: '#0f2a4a'}],
+    ['front', 'FAN RATAN 2027', {fontSize: 42, fontWeight: 500, top: 545, fill: '#ffffff'}]
+  ]
+});
+const CFG = {safeMm: 8, pxPerMm: 2, texPerMm: 4, printDpi: 150, minDpi: 150};
+const PAL = {
+  fabric: [['#ffffff','biela'],['#f3eee4','krémová'],['#e6d9c3','béžová'],['#d4d4d6','svetlosivá'],['#9a9a9e','sivá'],['#4a4a4f','grafitová'],['#1c1c1e','čierna'],['#6b4a2e','hnedá'],
+           ['#0f2a4a','tmavomodrá'],['#1e5bb8','kráľovská modrá'],['#5aa9e6','nebeská modrá'],['#19a7a8','tyrkysová'],['#0e5c63','petrolejová'],['#1f4d2b','fľašková zelená'],['#2e8b3e','zelená'],['#9bc53d','limetková'],
+           ['#f6d200','žltá'],['#e8a317','okrová'],['#f07c1a','oranžová'],['#d7261e','červená'],['#7a1f2b','bordová'],['#f4a6c1','ružová'],['#d6338a','purpurová'],['#6b3fa0','fialová']],
+  band:   [['#ffffff','biela'],['#111111','čierna'],['#8a8a8e','sivá'],['#0f2a4a','tmavomodrá'],['#1e5bb8','kráľovská modrá'],['#5aa9e6','nebeská modrá'],['#2e8b3e','zelená'],['#f6d200','žltá'],
+           ['#f07c1a','oranžová'],['#d7261e','červená'],['#7a1f2b','bordová'],['#e86aa6','ružová']]
+};
+const FONTS = ['Montserrat','Anton','Bebas Neue','Oswald','Playfair Display','Roboto Slab','Pacifico','Schibsted Grotesk'];
+const $ = s => document.querySelector(s);
+const msg = t => { $('#msg').textContent = t; };
+const st = {fabric:'#ffffff', tape:'#0f2a4a', strap:'#0f2a4a', text:'#1c1c1e', zone:'front'};
+const PS = {};                 // stav každého produktu
+let P = null;                  // aktívny produkt
+const prod = () => PRODUCTS[P];
+const Z = k => prod().zones.find(z => z.k === k);
+
+// ===== WebGL =====
+const cv = $('#gl');
+const gl = cv.getContext('webgl', {preserveDrawingBuffer: true, premultipliedAlpha: false});
+const VS = `attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;v.y=1.-v.y;gl_Position=vec4(p,0,1);}`;
+const FS = `precision highp float;varying vec2 v;
+uniform sampler2D base,mA,mB,uvT,t0,t1,t2,lowT,matT,bgT;
+uniform vec3 cFab,cTape,cStrap;uniform float ref,matOn,matStr;uniform vec2 rep0,rep1,rep2;
+const vec3 LW=vec3(.2126,.7152,.0722);
+vec3 lin(vec3 c){return pow(c,vec3(2.2));}vec3 srgb(vec3 c){return pow(clamp(c,0.,1.),vec3(1./2.2));}
+vec3 shade(vec3 c,float s){return c*min(s,1.)+vec3(max(s-1.,0.))*(.15+.35*dot(c,LW))+.007*s*vec3(1.-dot(c,LW));}
+void main(){
+ vec3 o=texture2D(base,v).rgb;vec4 a=texture2D(mA,v);vec4 b=texture2D(mB,v);
+ vec3 q=floor(texture2D(uvT,v).rgb*255.+.5);float gh=floor(q.g/16.);
+ vec2 uv=vec2(q.r*16.+gh,(q.g-gh*16.)*256.+q.b)/4095.;
+ vec3 ol=lin(o);float rf=pow(ref,2.2);float sh=dot(ol,LW)/rf;
+ vec3 fab=lin(cFab);
+ vec4 d0=texture2D(t0,uv),d1=texture2D(t1,uv),d2=texture2D(t2,uv);
+ float pw=a.r+a.g+a.b;
+ vec3 fabric=(mix(fab,lin(d0.rgb),d0.a)*a.r+mix(fab,lin(d1.rgb),d1.a)*a.g+mix(fab,lin(d2.rgb),d2.a)*a.b)/max(pw,1e-4);
+ vec2 rep=(a.r*rep0+a.g*rep1+a.b*rep2)/max(pw,1e-4);
+ vec4 ax=texture2D(lowT,v);float lowS=pow(ax.r,2.2)/rf;
+ float det=texture2D(matT,uv*rep).r;
+ float shF=mix(sh,lowS*(1.+(det-.5)*2.*matStr),matOn);
+ vec3 rF=shade(fabric,shF);
+ float wo=b.r+b.g;
+ vec3 rO=shade((lin(cTape)*b.r+lin(cStrap)*b.g)/max(wo,1e-4),sh);
+ float wsum=pw+wo;
+ vec3 r=(rF*pw+rO*wo)/max(wsum,1e-4);
+ float w=clamp(wsum,0.,1.)*(1.-b.b);
+ vec3 obj=mix(ol,r,w);
+ gl_FragColor=vec4(srgb(mix(lin(texture2D(bgT,v).rgb),obj,ax.g)),1.);
+}`;
+function shd(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o;}
+const pr = gl.createProgram();gl.attachShader(pr,shd(gl.VERTEX_SHADER,VS));gl.attachShader(pr,shd(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const pl=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(pl);gl.vertexAttribPointer(pl,2,gl.FLOAT,false,0,0);
+const U = n => gl.getUniformLocation(pr,n);
+const UNIT = {base:0,mA:1,mB:2,uvT:3,t0:4,t1:5,t2:6,lowT:7,matT:8,bgT:9};
+for(const [n,u] of Object.entries(UNIT)) gl.uniform1i(U(n),u);
+gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+function mkTex(src,{nearest=false,repeat=false}={}){
+  const t=gl.createTexture();gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,t);
+  const wr=repeat?gl.REPEAT:gl.CLAMP_TO_EDGE;
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wr);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wr);
+  if(src) gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);
+  else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,0]));
+  if(repeat){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);}
+  else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,nearest?gl.NEAREST:gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,nearest?gl.NEAREST:gl.LINEAR);
+  return t;}
+function bind(unit,t){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);}
+function upload(t,src){gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);}
+const EMPTY = mkTex(null);
+const hex = h => [1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+const MATTEX = {};
+function draw(){ if(!P||!PS[P].ready) return;
+  gl.uniform3fv(U('cFab'),hex(st.fabric));gl.uniform3fv(U('cTape'),hex(st.tape));gl.uniform3fv(U('cStrap'),hex(st.strap));
+  gl.viewport(0,0,cv.width,cv.height);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}
+let raf=0; const req=()=>{ if(!raf) raf=requestAnimationFrame(()=>{raf=0;draw();}); };
+const load = s => new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=s;});
+
+// ===== Editor potlače (Fabric.js) – jeden editor na každú tlačovú plochu produktu =====
+const eds = () => (P&&PS[P]&&PS[P].ready) ? PS[P].eds : {};
+const cur = () => eds()[st.zone];
+const act = () => cur() && cur().getActiveObject();
+function edSize(){
+  if(!P||!PS[P].ready) return;
+  const W = $('#edWrap').clientWidth; if(!W) return;
+  for(const z of prod().zones){
+    const c=eds()[z.k], cw=z.mm[0]*CFG.pxPerMm, ch=z.mm[1]*CFG.pxPerMm, s=Math.min(W/cw,380/ch);
+    c.setDimensions({width:Math.round(cw*s),height:Math.round(ch*s)});c.setZoom(s);c.wrapperEl.style.margin='0 auto';
+  }
+  safeBox();
+}
+function safeBox(){
+  const c=cur(); if(!c) return; const m=CFG.safeMm*c.getZoom()*CFG.pxPerMm;
+  const ox=($('#edWrap').clientWidth-c.getWidth())/2;
+  Object.assign($('#safe').style,{left:(ox+m)+'px',top:m+'px',width:(c.getWidth()-2*m)+'px',height:(c.getHeight()-2*m)+'px'});
+  for(const k in eds()) eds()[k].wrapperEl.style.background=st.fabric;
+  drawGuides();
+}
+function texOf(pid,k){ const z=PRODUCTS[pid].zones.find(z=>z.k===k), c=PS[pid].eds[k]; return c.toCanvasElement(z.mm[0]*CFG.texPerMm/c.getWidth()); }
+const pend = new Set(); let tRaf=0;
+function refresh(pid,k){ if(pid!==P) return; pend.add(k); if(!tRaf) tRaf=requestAnimationFrame(()=>{tRaf=0;
+  for(const z of pend){ upload(PS[P].ptex[z],texOf(P,z)); PS[P].eds[z].requestRenderAll(); }
+  pend.clear(); bindProduct(); draw(); dpiCheck(); }); }
+function makeEd(pid,z,host){
+  const el=document.createElement('canvas'); host.appendChild(el);
+  const c=new fabric.Canvas(el,{width:z.mm[0]*CFG.pxPerMm,height:z.mm[1]*CFG.pxPerMm,preserveObjectStacking:true,selection:false,allowTouchScrolling:true});
+  ['object:modified','object:added','object:removed','object:moving','object:scaling','object:rotating','text:changed'].forEach(e=>c.on(e,()=>refresh(pid,z.k)));
+  ['selection:created','selection:updated','selection:cleared'].forEach(e=>c.on(e,sel));
+  // mobil: prstom po prázdnej ploche sa posúva panel, po objekte sa objekt ťahá
+  c.upperCanvasEl.style.touchAction='pan-y';
+  c.upperCanvasEl.addEventListener('touchstart',e=>{ if(c.findTarget(e,false)||c.getActiveObject()&&c.getActiveObject().containsPoint(c.getPointer(e,true))) e.preventDefault(); },{passive:false});
+  c.wrapperEl.style.display='none';
+  return c;
+}
+function sel(){
+  const o=act(), isT=o&&o.type==='i-text';
+  ['fit','fill','center','up','down','dup','del'].forEach(i=>$('#'+i).disabled=!o);
+  $('#fill').disabled=!(o&&o.type==='image');
+  $('#tProps').classList.toggle('on',!!isT);$('#oProps').classList.toggle('on',!!o);
+  if(o){$('#oOp').value=o.opacity;}
+  if(isT){$('#tText').value=o.text;$('#tFont').value=o.fontFamily;st.text=o.fill;if(fields.text){fields.text.hsv=hex2hsv(o.fill);syncMixer(fields.text);}mark('text');}
+}
+function setZone(k){
+  st.zone=k; PS[P].zone=k;
+  for(const b of document.querySelectorAll('#zoneTabs button')) b.setAttribute('aria-selected',b.dataset.z===k);
+  for(const kk in eds()){ eds()[kk].wrapperEl.style.display = kk===k?'block':'none'; eds()[kk].discardActiveObject().requestRenderAll(); }
+  sel(); safeBox();
+}
+function addText(txt, opts={}, c=cur(), z=Z(st.zone)){
+  const W=z.mm[0]*CFG.pxPerMm, H=z.mm[1]*CFG.pxPerMm;
+  const t=new fabric.IText(txt,Object.assign({editable:false,fontFamily:'Montserrat',fontWeight:800,fontSize:Math.min(H*.35,90),fill:st.text,originX:'center',originY:'center',left:W/2,top:H/2},opts));
+  c.add(t);c.setActiveObject(t);c.requestRenderAll();return t;
+}
+function dpiCheck(){
+  const out=[];
+  for(const z of prod().zones) for(const o of eds()[z.k].getObjects()) if(o.type==='image'&&o._origW){
+    const mm=o.getScaledWidth()/CFG.pxPerMm, dpi=Math.round(o._origW/(mm/25.4));
+    if(dpi<CFG.minDpi) out.push(`${z.label}: fotka má len ${dpi} DPI – v tlači bude neostrá (odporúčané ${CFG.minDpi}+).`);
+  }
+  const d=$('#dpi'); d.textContent=''; for(const t of out){const p=document.createElement('p');p.className='warn';p.textContent=t;d.appendChild(p);}
+}
+
+// ===== Farby: prepínač cieľa + paleta / miešadlo =====
+const NAMES = Object.fromEntries([...PAL.fabric, ...PAL.band].map(([c,n])=>[c,n]));
+const nameOf = c => NAMES[c.toLowerCase()] || c.toUpperCase();
+function hsv2hex(h,s,v){const f=n=>{const k=(n+h/60)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1));};
+  return '#'+[f(5),f(3),f(1)].map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('');}
+function hex2hsv(hx){const [r,g,b]=[1,3,5].map(i=>parseInt(hx.slice(i,i+2),16)/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;
+  let h=0; if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360;}
+  return [h,mx?d/mx:0,mx];}
+const fields = {};
+function makePicker(host,targets){
+  host.textContent='';
+  const el=document.createElement('div'); el.className='picker';
+  const multi=targets.length>1;
+  el.innerHTML=(multi?`<div class="seg tgt" role="tablist">${targets.map((t,i)=>`<button type="button" role="tab" data-t="${t.k}" aria-selected="${i===0}"><span class="dot"></span><span class="tl"></span></button>`).join('')}</div>`:'')+
+  `<div class="pk-head"><span class="pk-name"></span><div class="seg mode" role="tablist"><button type="button" role="tab" data-m="pal" aria-selected="true">Paleta</button><button type="button" role="tab" data-m="mix" aria-selected="false">Miešadlo</button></div></div>
+   <div class="grid"></div>
+   <div class="mixer" hidden>
+     <div class="sv"><canvas width="320" height="150"></canvas><span class="knob"></span></div>
+     <input type="range" class="hue" min="0" max="360" step="1" aria-label="Odtieň">
+     <div class="mx-row"><span class="prev"></span><label class="field"><span>HEX</span><input class="hex" maxlength="7" spellcheck="false"></label></div>
+   </div>`;
+  el.querySelectorAll('.tgt .tl').forEach((n,i)=>n.textContent=targets[i].label);
+  host.appendChild(el);
+  const f={el,targets,k:targets[0].k,hsv:[0,0,1],sv:el.querySelector('.sv'),cvs:el.querySelector('.sv canvas'),knob:el.querySelector('.knob'),hue:el.querySelector('.hue'),hex:el.querySelector('.hex'),prev:el.querySelector('.prev'),grid:el.querySelector('.grid')};
+  for(const t of targets) fields[t.k]=f;
+  const fillGrid=()=>{const t=targets.find(t=>t.k===f.k);
+    f.grid.innerHTML=t.pal.map(([c,n])=>`<button type="button" data-c="${c}" style="background:${c}" title="${n}" aria-label="${n}"></button>`).join('');};
+  f.select=k=>{f.k=k; for(const b of el.querySelectorAll('.tgt button')) b.setAttribute('aria-selected',b.dataset.t===k);
+    const t=targets.find(t=>t.k===k), canMix=t.mix!==false; el.querySelector('.mode').hidden=!canMix;
+    if(!canMix){ for(const x of el.querySelectorAll('.mode button')) x.setAttribute('aria-selected',x.dataset.m==='pal'); f.grid.hidden=false; el.querySelector('.mixer').hidden=true; }
+    fillGrid(); f.hsv=hex2hsv(st[k]); syncMixer(f); mark(k);};
+  el.querySelector('.tgt')?.addEventListener('click',e=>{const b=e.target.closest('button');if(b)f.select(b.dataset.t);});
+  el.querySelector('.mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+    for(const x of el.querySelectorAll('.mode button')) x.setAttribute('aria-selected',x===b);
+    const mix=b.dataset.m==='mix'; f.grid.hidden=mix; el.querySelector('.mixer').hidden=!mix; if(mix){f.hsv=hex2hsv(st[f.k]);syncMixer(f);}});
+  f.grid.addEventListener('click',e=>{const b=e.target.closest('button');if(b)setColor(f.k,b.dataset.c);});
+  const pick=e=>{const r=f.sv.getBoundingClientRect();
+    f.hsv[1]=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)); f.hsv[2]=1-Math.min(1,Math.max(0,(e.clientY-r.top)/r.height));
+    setColor(f.k,hsv2hex(...f.hsv),true);};
+  f.sv.addEventListener('pointerdown',e=>{f.sv.setPointerCapture(e.pointerId);pick(e);});
+  f.sv.addEventListener('pointermove',e=>{if(f.sv.hasPointerCapture(e.pointerId))pick(e);});
+  f.hue.addEventListener('input',()=>{f.hsv[0]=+f.hue.value;paintSV(f);setColor(f.k,hsv2hex(...f.hsv),true);});
+  f.hex.addEventListener('input',()=>{let v=f.hex.value.trim();if(!v.startsWith('#'))v='#'+v;
+    if(/^#[0-9a-f]{6}$/i.test(v)){f.hsv=hex2hsv(v.toLowerCase());paintSV(f);setColor(f.k,v.toLowerCase(),true);}});
+  fillGrid(); return f;
+}
+function paintSV(f){const c=f.cvs.getContext('2d'),W=f.cvs.width,H=f.cvs.height;
+  c.fillStyle=hsv2hex(f.hsv[0],1,1);c.fillRect(0,0,W,H);
+  let g=c.createLinearGradient(0,0,W,0);g.addColorStop(0,'#fff');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,W,H);
+  g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'#000');c.fillStyle=g;c.fillRect(0,0,W,H);}
+function syncMixer(f){f.hue.value=Math.round(f.hsv[0]);paintSV(f);
+  f.knob.style.left=(f.hsv[1]*100)+'%';f.knob.style.top=((1-f.hsv[2])*100)+'%';f.knob.style.background=st[f.k];}
+function mark(k){const f=fields[k];if(!f)return;const c=st[k];
+  const dot=f.el.querySelector(`.tgt button[data-t="${k}"] .dot`); if(dot) dot.style.background=c;
+  if(f.k!==k) return;
+  const pn=f.el.querySelector('.pk-name'); pn.textContent=nameOf(c); pn.title=f.targets.find(t=>t.k===k).label;
+  for(const b of f.grid.querySelectorAll('button')) b.setAttribute('aria-pressed',b.dataset.c===c);
+  f.prev.style.background=c; if(document.activeElement!==f.hex) f.hex.value=c.toUpperCase();
+  f.knob.style.left=(f.hsv[1]*100)+'%';f.knob.style.top=((1-f.hsv[2])*100)+'%';f.knob.style.background=c;}
+function setColor(k,c,fromMixer){
+  st[k]=c; if(k!=='text'&&P) PS[P].colors[k]=c;
+  const f=fields[k]; if(!fromMixer&&f&&f.k===k){f.hsv=hex2hsv(c);syncMixer(f);}
+  mark(k);
+  if(k==='text'){const o=act(); if(o&&o.type==='i-text'){o.set('fill',c);cur().requestRenderAll();refresh(P,st.zone);} return;}
+  if(k==='fabric') safeBox(); req();
+}
+makePicker($('#textColor'),[{k:'text',label:'Farba textu',pal:PAL.fabric}]);
+fields.text.select('text');
+
+// ===== Materiál =====
+function setMat(k){
+  const p=prod(); if(!p.materials) { gl.uniform1f(U('matOn'),0); return; }
+  const m=p.materials.find(m=>m.k===k)||p.materials[0]; PS[P].mat=m.k;
+  for(const b of document.querySelectorAll('#mats .mat')) b.setAttribute('aria-pressed',b.dataset.m===m.k);
+  gl.uniform1f(U('matOn'),m.tex?1:0); gl.uniform1f(U('matStr'),m.str||0);
+  const reps=[0,1,2].map(i=>{const z=p.zones[i];return z&&m.tileMm?[z.mm[0]/m.tileMm,z.mm[1]/m.tileMm]:[1,1];});
+  gl.uniform2fv(U('rep0'),reps[0]);gl.uniform2fv(U('rep1'),reps[1]);gl.uniform2fv(U('rep2'),reps[2]);
+  bind(UNIT.matT, m.tex&&MATTEX[m.k] ? MATTEX[m.k] : EMPTY);
+  req();
+}
+function renderMats(){
+  const p=prod(), box=$('#mats'); $('#matBlock').hidden=!p.materials; if(!p.materials) return;
+  box.innerHTML=p.materials.map(m=>`<button type="button" class="mat" data-m="${m.k}" aria-pressed="false"><span class="tx" style="${m.tex?`background-image:url(${m.tex})`:`background-image:url(${p.dir}base.jpg);background-size:600%;background-position:50% 55%`}"></span><span><b></b><small></small></span></button>`).join('');
+  box.querySelectorAll('.mat').forEach((b,i)=>{b.querySelector('b').textContent=p.materials[i].name;b.querySelector('small').textContent=p.materials[i].desc;});
+}
+$('#mats').addEventListener('click',e=>{const b=e.target.closest('.mat');if(b)setMat(b.dataset.m);});
+
+// ===== Produkty =====
+$('#prods').innerHTML=Object.entries(PRODUCTS).map(([k,p])=>`<button type="button" class="prod" role="tab" data-p="${k}" aria-selected="false"><img src="${p.dir}thumb.jpg" alt=""><b></b></button>`).join('');
+document.querySelectorAll('#prods .prod').forEach(b=>b.querySelector('b').textContent=PRODUCTS[b.dataset.p].name);
+$('#prods').addEventListener('click',e=>{const b=e.target.closest('.prod');if(b&&b.dataset.p!==P)showProduct(b.dataset.p);});
+async function initProduct(pid){
+  if(PS[pid]) return PS[pid].loading;
+  const p=PRODUCTS[pid], s=PS[pid]={colors:{...p.defaults},zone:p.zones[0].k,mat:p.materials?p.materials[0].k:null,loop:p.loop?p.loop.def:null,eds:{},ptex:{},gl:{},alt:{},ready:false};
+  s.loading=(async()=>{
+    const loadSet=async sfx=>{const [b,a,m,u,lo,bg]=await Promise.all(['base.jpg','maskA.png','maskB.png','uv.png','aux.png','bg.jpg'].map(f=>load(p.dir+f.replace('.',sfx+'.'))));
+      return {base:mkTex(b),mA:mkTex(a),mB:mkTex(m),uvT:mkTex(u,{nearest:true}),lowT:mkTex(lo),bgT:mkTex(bg),_a:a};};
+    if(p.views){ s.view=p.views.def; s.views={}; for(const [v] of p.views.list) s.views[v]=await loadSet('_'+v); s.gl=s.views[s.view]; }
+    else s.gl=await loadSet('');
+    const a=s.gl._a;
+    if(p.loop){ const w=p.loop.without; const imgs=await Promise.all(Object.values(w).map(f=>load(p.dir+f))); Object.keys(w).forEach((k,i)=>s.alt[k]=mkTex(imgs[i])); }
+    const mc=document.createElement('canvas');mc.width=p.w;mc.height=p.h;s.maskCtx=mc.getContext('2d',{willReadFrequently:true});s.maskCtx.drawImage(a,0,0);
+    const host=document.createElement('div'); host.className='eds'; host.dataset.p=pid; $('#edWrap').insertBefore(host,$('#safe')); s.host=host;
+    for(const z of p.zones){ s.eds[z.k]=makeEd(pid,z,host); }
+    for(const [zk,txt,o] of p.sample||[]) { addText(txt,Object.assign({fontWeight:800},o),s.eds[zk],p.zones.find(z=>z.k===zk)); s.eds[zk].discardActiveObject(); }
+    for(const z of p.zones) s.ptex[z.k]=mkTex(texOf(pid,z.k));
+    s.ready=true;
+  })();
+  return s.loading;
+}
+function bindProduct(){
+  const s=PS[P], p=prod(); if(p.views) s.gl=s.views[s.view];
+  const useAlt=p.loop&&s.loop==='without';
+  for(const n of ['base','mA','mB','uvT','lowT','bgT']) bind(UNIT[n],useAlt&&s.alt[n]?s.alt[n]:s.gl[n]);
+  ['t0','t1','t2'].forEach((n,i)=>bind(UNIT[n], p.zones[i]?s.ptex[p.zones[i].k]:EMPTY));
+  const m=p.materials&&p.materials.find(m=>m.k===s.mat);
+  bind(UNIT.matT, m&&m.tex&&MATTEX[m.k]?MATTEX[m.k]:EMPTY);
+}
+async function showProduct(pid){
+  for(const b of document.querySelectorAll('#prods .prod')) b.setAttribute('aria-selected',b.dataset.p===pid);
+  await initProduct(pid);
+  P=pid; const p=prod(), s=PS[P];
+  Object.assign(st,s.colors); st.zone=s.zone;
+  for(const h of document.querySelectorAll('#edWrap .eds')) h.style.display = h.dataset.p===pid?'block':'none';
+  cv.width=p.w; cv.height=p.h; gl.uniform1f(U('ref'),p.ref);
+  $('#pTitle').textContent=p.name; document.title=p.name+' – vizualizér potlače';
+  $('#colorsLead').textContent=p.note;
+  renderColors();
+  const zt=$('#zoneTabs'); zt.hidden=p.zones.length<2;
+  zt.innerHTML=p.zones.map(z=>`<button role="tab" data-z="${z.k}" aria-selected="false"></button>`).join('');
+  zt.querySelectorAll('button').forEach((b,i)=>b.textContent=p.zones[i].label);
+  renderViews(); renderOpts(); renderMats(); renderInfo(); renderGallery(); renderPrice(); bindProduct(); setMat(s.mat);
+  $('#dims').textContent='Predbežné rozmery tlačových plôch: '+p.zones.map(z=>`${z.label.toLowerCase()} ${z.mm.join(' × ')} mm`).join(', ')+'.';
+  setTab(TAB); edSize(); setZone(s.zone); layoutCanvas(); $('#loading')?.remove(); draw(); dpiCheck();
+  try{ history.replaceState(null,'','#'+pid); }catch(_){}
+}
+
+// ===== Záložky: Navrhnúť / O produkte / Galéria / Cenník =====
+const esc = t => String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => n.toLocaleString('sk-SK',{style:'currency',currency:'EUR'});
+let TAB='design';
+function setTab(t){
+  const p=prod(); if(t==='price'&&!(p.pricing&&p.pricing.enabled)) t='design';
+  TAB=t; for(const b of document.querySelectorAll('#mainTabs button')) b.setAttribute('aria-selected',b.dataset.t===t);
+  for(const k of ['design','info','gallery','price']) $('#pane-'+k).hidden = k!==t;
+  if(t==='design') edSize();
+}
+$('#mainTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t);});
+function renderInfo(){
+  const p=prod(), i=p.info; if(!i){$('#pane-info').innerHTML='';return;}
+  const mats=(p.materials||[]).map(m=>`<div class="mat-card"><span class="tx" style="${m.tex?`background-image:url(${m.tex})`:`background-image:url(${p.dir}base.jpg);background-size:600%;background-position:50% 55%`}"></span><div><b>${esc(m.name)}</b><span>${esc(m.desc)}</span></div></div>`).join('');
+  $('#pane-info').innerHTML=`
+   <div class="block"><h2 class="sec">${esc(p.name)}</h2><div class="card pad info"><p class="info-hero">${esc(i.lead)}</p><p>${esc(i.desc)}</p></div></div>
+   <div class="block"><h2 class="sec">Vlastnosti</h2><div class="card pad"><ul class="feat">${i.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div></div>
+   ${i.materials.length?`<div class="block"><h2 class="sec">Materiálové zloženie</h2><div class="card pad"><dl class="specs">${i.materials.map(([a,b,c])=>`<div class="spec"><dt>${esc(a)}</dt><dd>${esc(b)}${c?` <span style="color:var(--sec)">· ${esc(c)}</span>`:''}</dd></div>`).join('')}</dl></div></div>`:''}
+   ${mats?`<div class="block"><h2 class="sec">Dostupné látky</h2><div class="card pad">${mats}</div></div>`:''}
+   <div class="block"><h2 class="sec">Technické údaje</h2><div class="card pad"><dl class="specs">${i.specs.map(([a,b])=>`<div class="spec"><dt>${esc(a)}</dt><dd>${esc(b).replace(/\n/g,'<br>')}</dd></div>`).join('')}
+     <div class="spec"><dt>Potlač</dt><dd>plnofarebná sublimačná · ${p.zones.map(z=>esc(z.label.toLowerCase())).join(', ')}</dd></div></dl></div></div>`;
+}
+let GI=0;
+function renderGallery(){
+  const p=prod(), g=p.gallery||[];
+  $('#pane-gallery').innerHTML=`<div class="block"><h2 class="sec">Realizácie</h2><p class="lead">Hotové produkty a použitie v praxi.</p>
+   ${g.length?`<div class="gal">${g.map(([src,cap],i)=>`<button type="button" data-i="${i}"><img src="${p.dir}${src}" alt="${esc(cap)}" loading="lazy"><span>${esc(cap)}</span></button>`).join('')}</div>`:'<p class="note">Zatiaľ bez fotografií.</p>'}</div>`;
+}
+function openLb(i){const g=prod().gallery; GI=(i+g.length)%g.length; $('#lbImg').src=prod().dir+g[GI][0]; $('#lbImg').alt=g[GI][1]; $('#lbCap').textContent=g[GI][1]; $('#lb').hidden=false; $('#lbX').focus();}
+$('#pane-gallery').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(b)openLb(+b.dataset.i);});
+$('#lbX').addEventListener('click',()=>{$('#lb').hidden=true;});
+$('#lbP').addEventListener('click',()=>openLb(GI-1)); $('#lbN').addEventListener('click',()=>openLb(GI+1));
+$('#lb').addEventListener('click',e=>{if(e.target.id==='lb')$('#lb').hidden=true;});
+document.addEventListener('keydown',e=>{if($('#lb').hidden)return; if(e.key==='Escape')$('#lb').hidden=true; if(e.key==='ArrowLeft')openLb(GI-1); if(e.key==='ArrowRight')openLb(GI+1);});
+function renderPrice(){
+  const p=prod(), pr=p.pricing, tab=$('#mainTabs [data-t=price]'); tab.hidden=!(pr&&pr.enabled);
+  if(!(pr&&pr.enabled)){ $('#pane-price').innerHTML=''; return; }
+  $('#pane-price').innerHTML=`<div class="block"><h2 class="sec">Množstevný cenník</h2><p class="lead">Cena za kus vrátane vlastného dizajnu.</p>
+   <div class="card pad"><table class="ptable"><thead><tr><th>Množstvo</th><th>Cena / ks</th></tr></thead><tbody>
+   ${pr.tiers.map(([a,b,c],i)=>`<tr data-i="${i}"><td>${b?`${a} – ${b} ks`:`nad ${a-1} ks`}</td><td>${c!=null?eur(c):'na dopyt'}</td></tr>`).join('')}</tbody></table></div></div>
+   <div class="block"><h2 class="sec">Kalkulácia</h2><div class="card pad"><div class="calc">
+     <div><label for="qty">Počet kusov</label><input id="qty" type="number" min="1" step="1" value="100" inputmode="numeric"></div>
+     <div class="res"><small>Spolu bez DPH</small><b id="qTot">–</b><small id="qUnit"></small></div></div>
+     <p class="note" id="qFee"></p></div>
+     ${pr.notes.map(n=>`<p class="note">${esc(n)}</p>`).join('')}</div>`;
+  const calc=()=>{const q=Math.max(1,Math.floor(+$('#qty').value||0)); const i=pr.tiers.findIndex(([a,b])=>q>=a&&(b==null||q<=b)); const t=pr.tiers[i];
+    document.querySelectorAll('.ptable tbody tr').forEach(r=>r.classList.toggle('on',+r.dataset.i===i));
+    if(!t||t[2]==null){ $('#qTot').textContent='na dopyt'; $('#qUnit').textContent=''; $('#qFee').textContent=''; return; }
+    const fee=pr.fee&&q<=pr.fee.upTo?pr.fee.amount:0;
+    $('#qTot').textContent=eur(q*t[2]+fee); $('#qUnit').textContent=`${eur(t[2])} / ks`;
+    $('#qFee').textContent=fee?`Vrátane ${eur(fee)} – ${pr.fee.label}.`:(pr.fee?`Pri objednávke do ${pr.fee.upTo} ks sa účtuje ${eur(pr.fee.amount)} – ${pr.fee.label.replace(/ pri objednávke do \d+ ks/,'')}.`:'');};
+  $('#qty').addEventListener('input',calc); calc();
+}
+
+// ===== Prevedenie (FAN PLUS: s uškom / bez uška) =====
+function renderColors(){
+  const p=prod(), s=PS[P], hide=p.loop&&s.loop==='without'?'strap':null;
+  makePicker($('#colors'),p.colors.filter(c=>c.k!==hide).map(c=>({k:c.k,label:c.label,pal:c.k==='fabric'?PAL.fabric:PAL.band,mix:c.k==='fabric'})));
+  fields.fabric.select('fabric'); for(const c of p.colors) if(c.k!==hide) mark(c.k);
+  $('#colorsLead').textContent=p.note+(hide?'':'');
+}
+function renderOpts(){
+  const p=prod(); $('#optBlock').hidden=!p.loop; if(!p.loop) return;
+  for(const b of document.querySelectorAll('#loopSeg button')) b.setAttribute('aria-selected',b.dataset.v===PS[P].loop);
+}
+$('#loopSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!prod().loop)return;
+  PS[P].loop=b.dataset.v; renderOpts(); renderColors(); bindProduct(); draw();});
+
+// ===== Pohľad (Traveler: rozložený / zložený) =====
+function renderViews(){
+  const p=prod(), vs=$('#viewSeg'); vs.hidden=!p.views; if(!p.views){vs.innerHTML='';return;}
+  vs.innerHTML=p.views.list.map(([k,l])=>`<button type="button" role="tab" data-v="${k}" aria-selected="${PS[P].view===k}"></button>`).join('');
+  vs.querySelectorAll('button').forEach((b,i)=>b.textContent=p.views.list[i][1]);
+}
+$('#viewSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!prod().views)return;
+  PS[P].view=b.dataset.v; renderViews(); bindProduct(); layoutCanvas(); draw();});
+// ===== Vodiace línie v editore (hotový rozmer, švy, plocha viditeľná po zložení) =====
+function drawGuides(){
+  const svg=$('#guides'), c=cur(), z=P&&Z(st.zone); if(!c||!z){svg.innerHTML='';return;}
+  const k=c.getZoom()*CFG.pxPerMm, ox=($('#edWrap').clientWidth-c.getWidth())/2, H=c.getHeight();
+  const G=z.guides||[]; let h='';
+  for(const g of G){
+    if(g.t==='fin') h+=`<rect class="fin" x="${ox+g.x*k}" y="${g.y*k}" width="${g.w*k}" height="${g.h*k}"/>`;
+    if(g.t==='seam') h+=`<line class="seam2" x1="${ox+g.x*k+1}" y1="0" x2="${ox+g.x*k+1}" y2="${H}"/><line class="seam" x1="${ox+g.x*k}" y1="0" x2="${ox+g.x*k}" y2="${H}"/>`;
+    if(g.t==='poly') h+=`<polygon class="${g.inset?'safeline':'fin'}" points="${g.pts.map(([x,y])=>`${ox+x*k},${y*k}`).join(' ')}"/>`;
+    if(g.t==='vis') h+=`<rect class="vis" x="${ox+g.x*k}" y="${g.y*k}" width="${g.w*k}" height="${g.h*k}" rx="3"/>`;
+  }
+  svg.innerHTML=h;
+  $('#safe').hidden=z.safe===false;
+  const lg=$('#legend'); lg.hidden=!G.length;
+  lg.innerHTML=z.legend?z.legend:G.length?'<span><i style="border-color:#d7261e"></i>hotový sedák 340 × 270 mm</span><span><i style="border-color:#8e8e93"></i>línie zloženia</span><span><i class="y"></i>viditeľné po zložení</span>':'';
+}
+
+// ===== Ovládanie editora =====
+$('#tFont').innerHTML=FONTS.map(f=>`<option style="font-family:'${f}'">${f}</option>`).join('');
+$('#zoneTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setZone(b.dataset.z);});
+$('#addText').addEventListener('click',()=>addText('Tvoj text'));
+$('#tText').addEventListener('input',e=>{const o=act();if(o&&o.type==='i-text'){o.set('text',e.target.value);cur().requestRenderAll();refresh(P,st.zone);}});
+$('#tFont').addEventListener('change',async e=>{const o=act();if(!(o&&o.type==='i-text'))return;const f=e.target.value;
+  try{await document.fonts.load(`700 40px "${f}"`);}catch(_){}
+  o.set({fontFamily:f,fontWeight:['Anton','Bebas Neue','Pacifico'].includes(f)?400:700});o.initDimensions&&o.initDimensions();cur().requestRenderAll();refresh(P,st.zone);});
+$('#oOp').addEventListener('input',e=>{const o=act();if(o){o.set('opacity',+e.target.value);cur().requestRenderAll();refresh(P,st.zone);}});
+$('#addImg').addEventListener('change',e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  const r=new FileReader(); r.onload=()=>{ const im=new Image(); im.onload=()=>{
+    const ow=im.naturalWidth||1000, oh=im.naturalHeight||1000, max=3000, s=Math.min(1,max/Math.max(ow,oh));
+    let src=im; if(s<1){const c=document.createElement('canvas');c.width=Math.round(ow*s);c.height=Math.round(oh*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);src=c;}
+    const c=cur(), {W,H}=area();
+    const o=new fabric.Image(src,{originX:'center',originY:'center',left:W/2,top:H/2});
+    const k=Math.min(W*.6/o.width,H*.8/o.height); o.scale(k); o._origW=ow;
+    c.add(o);c.setActiveObject(o);c.requestRenderAll(); msg('');
+  }; im.onerror=()=>msg('Tento súbor sa nepodarilo načítať.'); im.src=r.result; }; r.readAsDataURL(f);
+});
+const area=()=>{const z=Z(st.zone);return {W:z.mm[0]*CFG.pxPerMm,H:z.mm[1]*CFG.pxPerMm,m:CFG.safeMm*CFG.pxPerMm};};
+function toCenter(o){const {W,H}=area();o.setPositionByOrigin(new fabric.Point(W/2,H/2),'center','center');o.setCoords();}
+function done(){cur().requestRenderAll();refresh(P,st.zone);}
+// Prispôsobiť: celý motív sa zmestí do bezpečnej zóny
+$('#fit').addEventListener('click',()=>{const o=act();if(!o)return;const {W,H,m}=area();
+  o.set('angle',0);const s=Math.min((W-2*m)/o.width,(H-2*m)/o.height);o.set({scaleX:s,scaleY:s});toCenter(o);done();});
+// Vyplniť: motív pokryje celú plochu až po okraj (presah sa oreže)
+$('#fill').addEventListener('click',()=>{const o=act();if(!o)return;const {W,H}=area();
+  o.set('angle',0);const s=Math.max(W/o.width,H/o.height);o.set({scaleX:s,scaleY:s});toCenter(o);done();});
+$('#center').addEventListener('click',()=>{const o=act();if(!o)return;toCenter(o);done();});
+$('#up').addEventListener('click',()=>{const o=act();if(o){cur().bringForward(o);refresh(P,st.zone);}});
+$('#down').addEventListener('click',()=>{const o=act();if(o){cur().sendBackwards(o);refresh(P,st.zone);}});
+$('#dup').addEventListener('click',()=>{const o=act();if(!o)return;o.clone(cl=>{cl._origW=o._origW;cl.set({left:o.left+20,top:o.top+20});cur().add(cl);cur().setActiveObject(cl);},['_origW']);});
+$('#del').addEventListener('click',()=>{const o=act();if(o){cur().remove(o);cur().discardActiveObject();cur().requestRenderAll();sel();}});
+document.addEventListener('keydown',e=>{if((e.key==='Delete'||e.key==='Backspace')&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){const o=act();if(o&&!o.isEditing){cur().remove(o);cur().discardActiveObject();cur().requestRenderAll();sel();e.preventDefault();}}});
+cv.addEventListener('click',e=>{ if(!P||!PS[P].ready) return; const p=prod(), r=cv.getBoundingClientRect();
+  const x=Math.floor((e.clientX-r.left)/r.width*p.w), y=Math.floor((e.clientY-r.top)/r.height*p.h);
+  const d=PS[P].maskCtx.getImageData(x,y,1,1).data; const i=[d[0],d[1],d[2]].findIndex(v=>v>128);
+  if(i>=0&&p.zones[i]) setZone(p.zones[i].k); });
+
+// ===== Export =====
+let dl=null;
+async function save(name,blob){
+  if(dl){ try{ await dl.save({filename:name,data:blob}); msg('Uložené: '+name); }catch(err){ msg(err&&err.code==='declined'?'Sťahovanie zrušené.':'Súbor sa nepodarilo uložiť.'); } return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); msg('Uložené: '+name);
+}
+const toBlob = c => new Promise(ok=>c.toBlob(ok,'image/png'));
+$('#expMock').addEventListener('click',async()=>{ draw(); save(`nahlad-${P}.png`,await toBlob(cv)); });
+$('#expPrint').addEventListener('click',async()=>{
+  for(const z of prod().zones){
+    const c=eds()[z.k], px=Math.round(z.mm[0]/25.4*CFG.printDpi);
+    c.discardActiveObject(); const d=c.toCanvasElement(px/c.getWidth());
+    const o=document.createElement('canvas'); o.width=d.width; o.height=d.height; const x=o.getContext('2d');
+    x.fillStyle=st.fabric; x.fillRect(0,0,o.width,o.height); x.drawImage(d,0,0);
+    await save(`potlac-${P}-${z.k}-${z.mm[0]}x${z.mm[1]}mm-${CFG.printDpi}dpi.png`, await toBlob(o));
+  }
+});
+if(window.claude&&claude.use){ claude.use('downloads').then(n=>{dl=n;}).catch(()=>{}); }
+
+// ===== Náhľad: produkt vždy čo najväčší (orez prázdneho okraja fotky) =====
+function layoutCanvas(){const f=$('.frame'),W=f.clientWidth,H=f.clientHeight;if(!W||!H||!P)return;
+  const p=prod(), C=p.views?p.views.crop[PS[P].view]:p.crop, s=Math.min(W/C.w,H/C.h);
+  Object.assign(cv.style,{width:p.w*s+'px',height:p.h*s+'px',left:(W/2-(C.x+C.w/2)*s)+'px',top:(H/2-(C.y+C.h/2)*s)+'px'});}
+new ResizeObserver(layoutCanvas).observe($('.frame'));
+
+// ===== Štart =====
+const startP = PRODUCTS[location.hash.slice(1)] ? location.hash.slice(1) : 'taska';
+Promise.all([
+  document.fonts.load('800 40px Montserrat').catch(()=>{}),
+  ...['polyester','canvas','oxford'].map(k=>load('mat/'+k+'.png').then(i=>{MATTEX[k]=mkTex(i,{repeat:true});}).catch(()=>{}))
+]).then(()=>showProduct(startP)).then(()=>{
+  new ResizeObserver(()=>edSize()).observe($('#edWrap'));
+  for(const pid in PRODUCTS) if(pid!==P) initProduct(pid).then(()=>{ if(P) bindProduct(); });
+}).catch(err=>{ console.error(err); const l=$('#loading'); if(l) l.textContent='Nepodarilo sa načítať podklady.'; });
+}
+</script>
+</body>
+</html>
