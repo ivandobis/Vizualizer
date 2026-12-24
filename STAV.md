@@ -1,6 +1,6 @@
 # STAV projektu – Vizualizér potlače
 
-_Posledná aktualizácia: 15. 12. 2026_
+_Posledná aktualizácia: 24. 12. 2026_
 
 ## Hotové
 - Repozitár založený, pravidlá v `CLAUDE.md`.
@@ -17,6 +17,17 @@ _Posledná aktualizácia: 15. 12. 2026_
 - Podklady produktov sú náhľadové (cca 1100–1450 px), nie tlačové.
 - Chýba backend: admin, prístupy agentúr, ukladanie návrhov, vkladací kód pre cudzie weby.
 - Prototyp nebol po prenose spustený ani otestovaný mimo artefaktu.
+
+## Rozhodnutia
+- **Editor loga zostáva na Fabric.js** (Ivan schválil 24. 12. 2026). Prototyp ostáva na 5.3.0, na 7.4.0 sa prejde až pri stavbe ostrej verzie.
+  - Posun, veľkosť a otáčanie robí Fabric.js. Masku podľa tvaru produktu robí vlastný WebGL kód a ten sa nemení.
+  - Samotná výmena verzie prototyp rozbije (overené v dočasnej kópii): zasekne sa načítavanie a nefungujú tlačidlá dopredu, dozadu a duplikovať. Treba upraviť aj dotykové ovládanie a znova otestovať všetkých 5 produktov na desktope aj mobile.
+  - Verzia 5.3.0 má dve známe zraniteľnosti v exporte do SVG (dnes sa nepoužíva), vo verzii 7.4.0 sú opravené. Dovtedy export do SVG nepridávať.
+  - Editor a generovanie tlače na serveri musia používať rovnakú verziu Fabric.js.
+
+## Známe nedostatky editora (neopravené)
+- Po „Vyplniť“ sú úchyty širokého loga mimo plochy, takže sa nedá chytiť na zmenšenie ani otočenie.
+- Obrázky nad 3000 px sa pri nahratí zmenšia a originál sa neuchová. Pre tlač zo servera ho treba ukladať.
 
 ## Rozpracované
 - —
